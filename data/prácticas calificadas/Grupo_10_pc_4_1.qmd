@@ -1,0 +1,170 @@
+---
+title: "Métodos de agrupamiento usando Machine Learning"
+format: html
+Alumna : Nicole Flores Ore
+---
+
+## Instalar y cargar los paquetes
+
+```{r}
+install.packages("factoextra")
+install.packages("cluster")
+```
+
+```{r}
+library(factoextra)
+library(cluster)
+library(here)
+library(rio)
+library(tidyverse)
+```
+
+# 1  Machine Learning 
+
+El Machine Learning permite identificar patrones dentro de grandes conjuntos de datos. En el ámbito de la salud, los pacientes pueden presentar características clínicas y laboratoriales similares que no siempre son fáciles de reconocer mediante un análisis convencional.
+
+En este trabajo se utilizarán técnicas de aprendizaje no supervisado, las cuales permiten identificar grupos de participantes con características similares sin necesidad de establecer previamente una variable de resultado.
+
+# 2 Análisis de agrupamiento herarquico (Hierarchical Clustering)
+
+## 2.1 Sobre el problema para esta sesión
+
+Se utiliza una base de datos simulada de 160 participantes que representan a pacientes que iniciaron tratamiento de hemodiálisis. El objetivo es identificar grupos con características clínicas y laboratoriales similares mediante la aplicación del agrupamiento jerárquico.
+
+## 2.2 El dataset para esta sesión
+
+La base de datos contiene 55 variables que incluyen características demográficas, antropométricas, parámetros hematológicos, función renal, perfil hepático, perfil lipídico, electrolitos y parámetros urinarios.
+
+Entre las principales variables se encuentran la edad, sexo, enfermedad renal de base, IMC, presión arterial, hemoglobina, creatinina, nitrógeno ureico, potasio, calcio, fósforo y volumen urinario.
+
+### 2.2.1 Importando los datos
+
+```{r}
+hemo_data <- import(here("data", "s13_hemodialisis.csv"))
+```
+
+## 2.3 Preparación de los datos
+
+### 2.3.1 Solo datos numéricos
+
+Para aplicar el agrupamiento jerárquico mediante distancias euclidianas, se seleccionarán únicamente las variables cuantitativas. Se excluirán las variables Sexo y Enfermedad_Renal por ser categóricas, mientras que id será utilizado como identificador de cada participante.
+
+```{r}
+hemo_data_1 = hemo_data |> 
+  select(-Sexo, -Enfermedad_Renal) |> 
+  column_to_rownames("id")
+```
+
+Después de la selección de variables, se obtuvo una base de datos conformada por 160 participantes y 52 variables numéricas, las cuales serán utilizadas para determinar las similitudes entre los participantes.
+
+### 2.3.2 Estandarizar datos 
+
+Las variables clínicas y laboratoriales presentan diferentes unidades de medida y magnitudes. Por ejemplo, la hemoglobina se expresa en g/dL, mientras que el volumen urinario se expresa en mL/día. Estas diferencias pueden generar una influencia desproporcionada de las variables con mayores valores numéricos.
+
+Por este motivo, se utilizará la función scale(), que transforma las variables para que tengan una media de cero y una desviación estándar de uno.
+
+```{r}
+hemo_data_escalado = scale(hemo_data_1)
+```
+
+Un vistazo a los datos antes del escalamiento:
+
+```{r}
+head(hemo_data_1)
+```
+
+Vistazo después del escalamiento:
+
+```{r}
+head(hemo_data_escalado)
+```
+
+## 2.4 Cálculo de distancias
+
+Para identificar qué participantes presentan características similares, es necesario calcular la distancia entre sus observaciones. Se utilizará la distancia euclidiana, que cuantifica las diferencias entre los participantes considerando conjuntamente las variables estandarizadas.
+
+```{r}
+dist_hemo_data <- dist(hemo_data_escalado, method = "euclidean")
+```
+
+Se obtuvo una matriz de disimilitud que representa las diferencias entre los 160 participantes. Las distancias pequeñas indican una mayor similitud en sus características clínicas y laboratoriales, mientras que las distancias grandes reflejan mayores diferencias.
+
+## 2.5 Método de agrupamiento: función de enlace (linkage)
+
+Para realizar el agrupamiento jerárquico se utilizará el método de Ward, cuya finalidad es unir progresivamente los participantes y grupos procurando minimizar el incremento de la variabilidad interna de los clústeres.
+
+```{r}
+dist_link_hemo_data <- hclust(d = dist_hemo_data, method = "ward.D2")
+```
+
+La función hclust() realiza el agrupamiento jerárquico utilizando las distancias previamente calculadas. El argumento ward.D2 permite obtener grupos procurando mantener una mayor homogeneidad interna.
+
+## 2.7 Visualización mediante dendrogramas
+
+El dendrograma es una representación gráfica que permite observar cómo se relacionan y agrupan progresivamente los participantes según sus características.
+
+```{r}
+fviz_dend(dist_link_hemo_data, cex = 0.7)
+```
+
+En el dendrograma, las uniones ubicadas a menor altura representan participantes o grupos con mayor similitud. Por el contrario, las uniones realizadas a mayor altura indican mayores diferencias entre los grupos. La distribución de las ramas permite explorar la formación de tres agrupaciones principales.
+
+## 2.8 Determinación del número de clústeres
+
+A partir de la estructura del dendrograma, se propone dividir a los participantes en tres clústeres con la finalidad de identificar perfiles diferenciados.
+
+```{r}
+fviz_dend(dist_link_hemo_data, 
+          k = 3,
+          cex = 0.5,
+          k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+          color_labels_by_k = TRUE, 
+          rect = TRUE)
+```
+
+Al dividir el dendrograma en tres clústeres, se identifican agrupaciones conformadas por 80, 50 y 30 participantes, respectivamente, sin considerar el orden de numeración de los grupos.
+
+
+# 3 Agrupamiento con el algoritmo K-Means
+
+K-means es una técnica de aprendizaje no supervisado que permite distribuir las observaciones en un número previamente establecido de grupos. Su objetivo es minimizar las diferencias entre los participantes de un mismo clúster mediante la asignación de cada observación al centroide más cercano.
+
+Durante el procedimiento, los centroides se actualizan progresivamente hasta obtener una distribución estable de los participantes.
+
+## 3.1 El problema y dataset
+
+Para aplicar el algoritmo K-means se utilizará la misma base de datos de hemodiálisis previamente estandarizada, con la finalidad de identificar grupos de participantes con características similares y comparar los resultados con los obtenidos mediante el agrupamiento jerárquico.
+
+## 3.2 Estimando el número óptimo de clusters
+
+Para determinar el número adecuado de agrupaciones se utilizará el método del codo, que evalúa la variabilidad interna de los clústeres considerando diferentes valores de K.
+
+```{r}
+hemo_data_escalado = scale(hemo_data_1)
+```
+
+Ahora graficamos la suma de cuadrados dentro de los gráficos
+
+```{r}
+fviz_nbclust(hemo_data_escalado, kmeans, nstart = 25, method = "wss") + 
+  geom_vline(xintercept = 3, linetype = 2)
+```
+
+Se observa una disminución importante de la variabilidad interna durante la formación de los primeros clústeres. A partir de tres agrupaciones, la reducción de la suma de cuadrados es menos pronunciada. Por ello, se considera razonable seleccionar K = 3, ya que permite obtener grupos diferenciados sin aumentar innecesariamente el número de clústeres.
+
+## 3.3 Cálculo del agrupamiento k-means
+
+Se aplicará el algoritmo K-means estableciendo tres clústeres, de acuerdo con el resultado obtenido mediante el método del codo.
+
+```{r}
+set.seed(123)
+km_res <- kmeans(hemo_data_escalado, 3, nstart = 25)
+```
+
+```{r}
+km_res
+```
+
+El algoritmo K-means permite distribuir a los 160 participantes en tres clústeres considerando las 52 variables estandarizadas. Los centroides representan los valores promedio estandarizados de las características de cada grupo y permiten reconocer las variables que contribuyen a diferenciar las agrupaciones.
+
+Los valores positivos de los centroides indican características superiores a la media general, mientras que los negativos representan características inferiores a ella.

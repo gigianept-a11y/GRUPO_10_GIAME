@@ -1,0 +1,170 @@
+---
+title: "Grupo_10_pc_2_1"
+format: html
+editor: visual
+Flores Ore Nicole Michelle
+---
+
+# Paquetes para visualizar datos
+
+```{r}
+#install.packages("gridExtra")
+```
+
+```{r}
+library(tidyverse)
+library(rio)
+library(here)
+library(gridExtra) ## Para múltiple gráficos en una sola página
+library(GGally) ## Para gráficos de correlación
+library(forcats)
+```
+
+# Cargando los datos
+
+El *dataset* contiene datos de 383 pacientes con cáncer de tiroides. El *dataset* incluye 17 variables entre clínicas y variables patológicas.
+
+```{r}
+data_tiroides_0 <- import(here("data_tiroides", "tiroides.csv"))
+```
+
+## Examinamos los datos
+
+`str()` es la función para ver la estructura de los datos.
+
+```{r}
+str(data_tiroides_0)
+```
+
+## Conversión de caracteres a factor (categóricos) usando la función `mutate_if()`
+
+Las variables categóricas (ej. Estadio T) han sido importadas como caracteres. Necesitamos transformalo a factores. En RStudio, factores es el tipo de dato para trabajar con variables categóricas.
+
+```{r}
+data_tiroides <- data_tiroides_0 |> 
+  mutate_if(is.character, as.factor)
+str(data_tiroides)
+```
+
+# Visualizando datos: el molde
+
+Para realizar visualizaciones con el paquete ggplot2, debemos reemplazar lo que esta encerrado en los signos. Este es el molde fundamental para crear gráficos más complejos.
+
+`<midata> |> ggplot(aes(x = <var1>, y = <var2>)) + geom_<xxxx>()`
+
+- <midata> : el nombre del dataset a utilizar.
+- \|\> : esto es llamado "pipe", la cual conecta los datos a la función ggplot
+- \+ : usa + par conectar declaraciones de ggplot
+- <var> : la variable, cuyos datos serán usados para crear el gráfico.
+- geom\_<xxxx>: indica la función para crear el tipo de gráfico. Ej. geom_bar, para crear gráficos de barra.
+
+# Visualizando distribución de datos
+
+# 1. Visualizando datos categóricos
+
+Gráficos de barra Los gráficos de barra son adecuados para mostrar frecuencias de variables categóricas.
+
+```{r}
+data_tiroides |>  
+  ggplot(aes(x = Etapa)) +
+  geom_bar()
+```
+
+Con la función `labs()` podemos añadir nombres a los ejes del gráficos.
+
+```{r}
+data_tiroides |>  
+  ggplot(aes(x = fct_infreq(Riesgo))) +
+  geom_bar() +
+  labs(y = "Frecuencia", x = "Riesgo")
+```
+
+```{r}
+data_tiroides |>  
+  ggplot(aes(x = Riesgo, y = ..count../sum(after_stat(count)))) +
+  geom_bar() +
+  labs(y = "Frecuencia", x = "Riesgo")
+```
+
+# 2. Visualizando Datos Numéricos
+
+## 2.1. Con histogramas
+
+Para visualizar conteos. Nota que aquí, la variable `Edad`es numérica y la función para producir un histograma es `geom_histogram()`
+
+```{r}
+data_tiroides |>  
+  ggplot(aes(x = Edad)) +
+  geom_histogram() +
+  labs(y = "Frecuencia", x = "Edad")
+```
+
+Un histograma de proporciones. Aquí `..density..` es la estimación de densidad que reemplaza al conteo crudo. Toda el area del gráfico de densidad suma 1.
+
+```{r}
+data_tiroides  |>  
+  ggplot(aes(x = Edad)) +
+  geom_histogram(aes(y = ..density..)) +
+  labs(y = "Densidad", x = "Edad")
+```
+
+# 3. Visualizando variables categóricas *versus* categóricas
+
+```{r}
+data_tiroides |> 
+  ggplot(aes(x = Etapa, fill = Recurrencia)) +
+  geom_bar(position = "dodge") + ## Sin este argumento, las barras estarán una sobre otras
+  labs(y = "Frecuencia",  
+       x = "Etapa",
+       fill = "Recurrencia")
+```
+
+## 4.1. Boxplots lado a lado
+
+```{r}
+data_tiroides |> 
+  filter(!is.na(Edad) & !is.na(Riesgo)) |> 
+  ggplot(aes(y = Edad, x = Riesgo)) +
+  geom_boxplot() +
+  labs(
+    y = "Edad",
+    x = "Riesgo"
+  )
+```
+
+# **B. Cálculo de tamaño de muestra**
+
+Para estimar la proporción esperada de recurrencia se utilizó como antecedente el estudio de *Treatment for Recurrent Differentiated Thyroid Cancer: A Canadian Population Based Experience*. El estudio incluyó 1062 pacientes con cáncer diferenciado de tiroides y reportó recurrencia locorregional y/o distante en 136 pacientes, correspondiente al 13% de la población estudiada.
+
+<https://pubmed.ncbi.nlm.nih.gov/32257668/>
+
+```{r}
+install.packages("epiR")
+```
+
+```{r}
+library(epiR)
+```
+
+# Definir parámetros
+
+```{r}
+Py <- 0.13
+epsilon <- 0.05
+confianza <- 0.95
+```
+
+# Calcular tamaño de muestra
+
+```{r}
+epi.sssimpleestb(
+  N = NA,
+  Py = 0.13,
+  epsilon = 0.05,
+  error = "absolute",
+  se = 1,
+  sp = 1,
+  nfractional = FALSE,
+  conf.level = 0.95
+)
+```
