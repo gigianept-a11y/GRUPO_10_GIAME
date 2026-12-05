@@ -1,0 +1,307 @@
+---
+title: "Imputación de datos usando el paquete MICE"
+author: "Flores Ore Nicole
+format: html
+---
+A. Documentación de la aplicación 
+
+## Instalar y cargar los paquetes
+
+Para desarrollar el trabajo se va instalar y cargar paquetes que faciliten la importación, manipulación, imputación y exploración de los datos.
+(mice) imputación múltiple mediante ecuaciones encadenadas.
+(ggmice) visualizar los patrones de datos faltantes y los resultados.
+
+```{r}
+install.packages("mice")
+install.packages("ggmice")
+```
+
+```{r}
+library(mice)
+library(tidyverse)
+library(here)
+library(rio)
+library(ggmice)
+library(gtsummary)
+```
+
+
+## 1 Datos perdidos en investigación en salud
+
+La presencia de datos faltantes es un problema frecuente en las investigaciones, debido a que algunas variables pueden no haber sido recolectadas. La eliminación de estas observaciones puede reducir el tamaño de la muestra y afectar las estimaciones estadísticas.
+Se aplicará la técnica de imputación múltiple mediante el paquete MICE, con la finalidad de estimar los valores faltantes utilizando la información disponible de las demás variables del conjunto de datos.
+
+## 2 Importación y descripción de la base de datos
+
+La base de datos contiene información de 194 pacientes adultos, incluyendo variables demográficas, antropométricas, bioquímicas y el diagnóstico de síndrome metabólico.
+
+Cargando los datos
+
+```{r}
+data_sm <- import(here("data", "s14_glucosa_circun.csv"))
+```
+
+Un vistazo a los datos: El head() para visualizar los primeros registros; dim() identificar el número de observaciones y variables 
+
+```{r}
+head(data_sm)
+dim(data_sm)
+```
+
+La base de datos contiene 194 observaciones y 10 variables, de las cuales una corresponde al identificador del participante (id) y las nueve restantes corresponden a variables de interés clínico y estadístico.
+
+
+## 4 Identificación de los datos faltantes
+
+Antes de ealizar la imputación, es necesario identificar las variables que presentan información incompleta y determinar la magnitud de los datos faltantes.
+Una forma rápida es usando la función `colSums()` es `is.na()`.
+
+```{r}
+colSums(is.na(data_sm))
+```
+Se identificaron 43 valores faltantes distribuidos en tres variables. La glucosa presentó el mayor de datos perdidos, seguida del IMC y el síndrome metabólico. Las demás variables presentan información completa.
+
+#4.1.Visualización del patrón de datos faltantes
+
+La función `plot_pattern()` de **ggmice**, va permitir representar gráficamente la distribución de los valores faltantes e identificar si un mismo participante presenta información incompleta en varias variables.
+
+```{r}
+data_sm |>
+  select(
+      edad,
+      sexo,
+      circun_cintura,
+      imc,
+      acido_urico,
+      glucosa,
+      hdl,
+      trigliceridos,
+      sindrom_metabolico
+    ) |>
+  ggmice::plot_pattern(
+    square = TRUE,
+    rotate = TRUE
+  )
+```
+De los 194 participantes, 31 tienen un valor faltante y 6 presentan dos valores faltantes. El número total de valores perdidos en el dataset data_sm es de 43. Las variables `sindrom_metabolico`, `imc` y `glucosa` tienen 8, 13 y 22 valores perdidos, respectivamente.
+
+### 4.2 Comparación de participantes con y sin valores perdidos
+
+Se realiza una comparación descriptiva entre los participantes con y sin valores faltantes en las variables glucosa e IMC, con la finalidad de explorar posibles diferencias en sus características clínicas.
+
+```{r}
+tabla_glucosa = data_sm |> 
+  dplyr::select(
+      edad,
+      sexo,
+      circun_cintura,
+      imc,
+      acido_urico,
+      glucosa,
+      hdl,
+      trigliceridos,
+      sindrom_metabolico
+    ) |>
+  mutate(missing = factor(
+    is.na(glucosa),
+    levels = c(FALSE, TRUE),
+    labels = c("Sin valores perdidos", "Con valores perdidos")
+  )) |> 
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous()  ~ "{mean} ({sd})",
+      all_categorical() ~ "{n}    ({p}%)")
+    ) |> 
+  modify_header(label = "**Variable**",
+                all_stat_cols() ~ "**{level}**<br>N = {n} ({style_percent(p, digits=1)}%)") |> 
+  modify_caption("Características de los participantes segun valor perdido") |> 
+  bold_labels()
+
+tabla_imc = data_sm |> 
+  dplyr::select(
+      edad,
+      sexo,
+      circun_cintura,
+      imc,
+      acido_urico,
+      glucosa,
+      hdl,
+      trigliceridos,
+      sindrom_metabolico
+    ) |>
+  mutate(missing = factor(
+    is.na(imc),
+    levels = c(FALSE, TRUE),
+    labels = c("Sin valores perdidos", "Con valores perdidos")
+  )) |> 
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous()  ~ "{mean} ({sd})",
+      all_categorical() ~ "{n}    ({p}%)")
+    ) |> 
+  modify_header(label = "**Variable**",
+                all_stat_cols() ~ "**{level}**<br>N = {n} ({style_percent(p, digits=1)}%)") |> 
+  modify_caption("Características de los participantes segun valor perdido") |> 
+  bold_labels()
+
+tabla <- tbl_merge(
+  tbls = list(tabla_glucosa, tabla_imc),
+  tab_spanner = c("**Glucosa**", "**IMC**")
+)
+```
+
+```{r}
+tabla
+```
+
+Los participantes con valores faltantes de glucosa presentan una menor circunferencia de cintura promedio (95 cm) en comparación con aquellos que tienen información completa (99 cm). Respecto al IMC, los participantes con valores faltantes presentan una menor glucosa promedio (93 mg/dL frente a 101 mg/dL) y una mayor proporción de mujeres (69 % frente a 50 %).
+
+Estas diferencias descriptivas sugieren que la ausencia de datos podría estar relacionada con determinadas características clínicas y demográficas de los participantes. Esto justifica considerar dichas variables como predictoras durante la imputación múltiple mediante MICE.
+
+
+### 4.3 Preparación de las variables para la imputación 
+
+Se incluyen tanto las variables con información faltante como aquellos que presentan datos completos, debido a que estas últimas pueden aportar información útil para estimar los valores perdidos.
+
+```{r}
+input_data =
+  data_sm |>
+    dplyr::select(
+      edad,
+      sexo,
+      circun_cintura,
+      imc,
+      acido_urico,
+      glucosa,
+      hdl,
+      trigliceridos,
+      sindrom_metabolico
+    ) |> 
+  mutate(sindrom_metabolico = as.factor(sindrom_metabolico))
+```
+
+
+El conjunto de datos contiene 9 variables, de las cuales 3 presentan valores perdidos, y las variables se encuentran en el siguiente orden.
+
+```{r}
+names(input_data)
+```
+
+
+#5 Apliación de la imputación múltiple mediante MICE
+El método de imputación se seleccionará de acuerdo con la naturaleza de cada variable que presenta información faltante.
+El método pmm estima los valores faltantes utilizando valores observados de participantes con predicciones similares, mientras que logreg emplea la regresión logística para imputar variables con dos categorías.
+
+```{r}
+data_imputada =
+  mice(
+    input_data,
+    m = 20,
+    method = c(
+      "",
+      "",
+      "",
+      "pmm",
+      "",
+      "pmm",
+      "",
+      "",
+      "logreg"),
+    maxit = 20,
+    seed = 3,
+    print = F
+    )
+```
+
+```{r}
+data_imputada
+```
+
+El resultado se almacena en un objeto de clase mids, que contiene la información de las imputaciones realizadas, los métodos empleados y la matriz de predictores.
+## B Exploración de los datos imputados usando MICE
+
+Exploración de las variables cuantitativas
+Se utilizarán gráficos de cajas y bigotes para comparar la distribución de los valores observados con los conjuntos de datos imputados, evaluando su tendencia central, dispersión y plausibilidad.
+
+La función ggmice() permite visualizar los datos observados e imputados, geom_jitter() representa las observaciones individuales y geom_boxplot() facilita la comparación de las medianas y los rangos intercuartílicos. Finalmente, labs() permite personalizar los títulos y nombres de los ejes.
+
+Para la variable Glucosa
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = glucosa)) +
+  geom_jitter(height = 0, width = 0.25) +
+  geom_boxplot(width = 0.5, size = 1, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+Para la variables IMC
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = imc)) +
+  geom_jitter(height = 0, width = 0.25) +
+  geom_boxplot(width = 0.5, size = 1, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+Con esta función, los datos observados se encuentran al inicio (azul), y los demás boxplots corresponden a los datos imputados (20). Para ambos casos, los datos imputados estan dentro del rango de los valores observados, son plausibles.
+
+# Exploración de la variable categórica síndrome metabólico
+
+Datos categóricos, podemos crear una tabla de dos entradas comparando la distribución de la variable con datos completos e incompletos. Esto requiere primero crear la versión "long" de la data imputada.
+
+```{r}
+data_imputada_l <- complete(data_imputada, "long", include = TRUE)
+```
+
+Ahora la tabla.
+
+```{r}
+data_imputada_l <- data_imputada_l %>% 
+  mutate(imputed = .imp > 0,
+         imputed = factor(imputed,
+                          levels = c(F,T),
+                          labels = c("Observado", "Imputado")))
+
+prop.table(table(data_imputada_l$sindrom_metabolico,
+                 data_imputada_l$imputed),
+           margin = 2)
+```
+
+En los datos originalmente observados, el 67,74 % de los participantes no presenta síndrome metabólico y el 32,26 % sí presenta esta condición. Estas proporciones serán comparadas con las obtenidas en los conjuntos completados para evaluar posibles modificaciones en la distribución de la variable.
+
+### Análisis complementario: regresión logística multivariada posterior a la imputación
+
+Una vez completados los datos mediante MICE, es posible utilizarlos para realizar análisis estadísticos inferenciales. En este caso, se aplicará una regresión logística multivariada debido a que la variable dependiente, síndrome metabólico, es de naturaleza dicotómica (presencia o ausencia).
+
+El objetivo es explorar la asociación entre las características demográficas y clínicas de los participantes y la presencia de síndrome metabólico, considerando la incertidumbre generada durante la imputación múltiple.
+
+
+```{r}
+
+tabla_multi <-
+  data_imputada |> 
+  with(glm(sindrom_metabolico ~ edad + sexo + circun_cintura + 
+             imc + acido_urico + glucosa + hdl + trigliceridos,
+           family = binomial(link = "logit"))) |> 
+  tbl_regression(exponentiate = TRUE,
+                 label = list(
+                   sexo ~ "Sexo",
+                   circun_cintura ~ "Circunferencia de cintura (cm)",
+                   imc ~ "Índice de Masa Corporal",
+                   acido_urico ~ "Ácido Úrico",
+                   glucosa ~ "Glucosa (mg/dL)",
+                   hdl ~ "HDL (mg/dL)",
+                   trigliceridos ~ "Triglicéridos (mg/dL)")) |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR ajustado**", p.value = "**p valor** ")
+```
+
+```{r}
+tabla_multi
+```
+
+Una vez completado los datos mediante MICE, se podría utilizar para realizar análisis estadísticos inferenciales. En este caso, se aplicaría una regresión logística multivariada debido a que la variable dependiente, síndrome metabólico, es de naturaleza dicotómica.
+
+El objetivo es explorar la asociación entre las características demográficas y clínicas de los participantes y la presencia de síndrome metabólico, considerando la incertidumbre generada durante la imputación múltiple.

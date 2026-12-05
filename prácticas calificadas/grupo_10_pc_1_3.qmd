@@ -1,0 +1,297 @@
+---
+title: "Grupo_10_1_3"
+format: html
+editor: visual
+---
+INTEGRANTES:
+ANGELI ZAMIRA VILLAVICENCIO TOMAIRO (N)
+GIANELLA MARIBI PEREYRA TERRAZAS (N)
+LEONIDAS ABRAHAM PEREZ PENA (N)
+NICOLE MICHELLE FLORES ORE
+VIVIANA LETICIA CHAVEZ FIGUEROA (N)
+
+---
+
+## 1. Los paquetes y el dataset para esta práctica
+
+Se va utilizar la función *install.packages()* para instalar el paquete finalfit y flextable y la función library para cargar los paquetes necesarios. Los paquetes finalfit y flextable serán necesarios para generar tablas descriptivas.
+
+```{r}
+#install.packages("finalfit") 
+#install.packages("flextable") #install.packages("gtsummary")
+```
+
+```{r}
+library(tidyverse) 
+library(here) 
+library(rio) 
+library(gtsummary) ## Para la "Tabla 1" 
+library(finalfit) ## Para recodificar 
+library(flextable) ## Para exportar tablas
+```
+
+Para el proceso de inspección y limpieza de datos usaremos un dataset que contiene información de pacientes con tiroides. Abajo, el código para importar el dataset. El dataset tiroides.csv debe está en elfolder "data_tiroides".
+
+```{r}
+data_tiroides = import(here("data_tiroides", "tiroides.csv"))
+```
+
+2.  **Resumen de datos**
+
+    En la estadística descriptiva se pueden emplear medidas de resumen y gráficos. Se mostrará el uso de medidas de resumen para describir datos de paciente.
+
+    2.1. Tipos de variables
+
+    Las variables pueden ser categóricas o numéricas. Los datos de la svariables categóricas pueden ser ordinales o no, y los datos de variables numéricas pueden ser discretas o contínuas.
+
+    En nuestro archivo los categóricos son *género (femenino, masculino), fumador(sí, no), historia_fumador (si, no), etc.*
+
+    También están las categóricas ordinales, en las cuales las categorías presentan un orden. En el archivo está variable *riesgo (alto, intermedio, bajo), estapa (I, II, III, IVA, IVB).*
+
+    En variable numérica tenemos *edad*, que lo consideramos como variable discreta.
+
+3.  **El "paso 0" del análisis descriptivo**
+
+    Antes de iniciar el análisis descriptivo de los datos, van a ser inspeccionados para eliminar los errores en la codificación o transformación de valores perdidos o anómalos. La transformación de variable puede ocurrir en etapas avanzadas del análisis. Además, es importante estar conciente de los tipos de datos
+    presentes, el número de variables y el número de observaciones.
+
+    ```{r}
+    str(data_tiroides)
+    ```
+
+El dataset *data_tiroides* tiene variable numérica y categoricas (*character*) e incluye 17 variables para 383 observaciones.
+
+4.  **Resumen de variables categóricas**
+
+    Las variables categóricas pueden ser resumidas usando sus distribuciones. Se puede usar frecuencias simples y frecuencias porcentuales. Es importante resumir también los datos perdidos. Para resumir una variable categórica usamos la función table().
+
+    Lo realizamos con la variable *fumador.*
+
+    ```{r}
+    table(data_tiroides$Fumador, useNA = "ifany")
+    ```
+
+    Un resumen igual de útil es la frecuencia relativa. Podemos realizar esto al combinar la función *prop.table() y table().* La primera función calcula la proporción.
+
+    ```{r}
+    prop.table(table(data_tiroides$Fumador, useNA = "ifany"))
+    ```
+
+    En el dataset, *87.2%* de los pacientes no tienen diabetes y el *12%* sí lo tiene.
+
+    Una forma alternativa de calcular la frecuencia simple y relativa es usando la función *count() de tidyverse.*
+
+```{r}
+data_tiroides |> count(Fumador, sort = TRUE)
+```
+
+```{r}
+sum(is.na(data_tiroides))
+```
+
+Conocer y mostrar los valores perdidos en un *dataset* es importante, por ejemplo para decidir si podría ser necesario realizar una imputación de datos o para que los resultados y conclusiones de un estudio sean interpretados con cautela. El valor *ifany* del argumento *useNA =* permite que los valores perdidos se muestren. La variable fumador no tienen valores perdidos. En nuestro *dataset* no hay valores perdidos.
+
+5.  **Resumen de variables continuas**
+
+    **5.1. Media**
+
+Los datos numéricos también tienen una distribución. No obstante, reportar la distribución de cada valor no es adecuado debido a que los valores únicos en una variable numérica son muchos. Para resumir las variables numéricas es a partir de usar solo uno, dos o unas cuantas medidas resumen. Las medidas de resumen de centralidad son las siguientes : media, mediana o moda. Utilizamos la función *mean()* para calcular el valor promedio para una variable numérica. Si hay datos perdidos en la variable, es importante añadir el valor TRUE al argumento *na.rm =*. Esta elimina los valores perdidos del cálculo.
+
+```{r}
+mean(data_tiroides$Edad, na.rm = TRUE)
+```
+
+**5.2 La desviación standard**
+
+Las estadísticos de dispersión (medidas de dispersión) es util para describir datos númericos. La desviación estandard es una de estas y puede ser definido como "*La distancia promedio entre los valores y su promedio*". Se calcula la desviación estandard usando la función *sd().*
+
+```{r}
+sd(data_tiroides$Edad, na.rm = TRUE)
+```
+
+**5.3 Otras medidas**
+
+Son la mediana, el rango intercuartílico y el rango (mínimo y máximo). La mediana es el valor que divide a los datos en la mitad: 50% de los datos se encuentran arriba y 50% debajo de este.
+
+Las funciones para calcular la mediana es *median(), IQR()* para el rango intercuartílico, y *min() y max()* para encontrar el valor mínimo y máximo, respectivamente.
+
+```{r}
+median(data_tiroides$Edad, na.rm = TRUE)
+```
+
+```{r}
+min(data_tiroides$Edad, na.rm = TRUE)
+```
+
+```{r}
+IQR(data_tiroides$Edad, na.rm = TRUE)
+```
+
+```{r}
+sapply(data_tiroides, is.numeric)
+```
+
+```{r}
+data_tiroides |> 
+  select(where(is.numeric)) |> 
+  names()
+```
+
+**5.4 ¿Mediana o media? ¿Desviación estandard o rango intercuartílo?**
+
+En estadística existe un concepto llamado la "distribución normal", conocida tambien como la distribución Gausiana. En la naturaleza existen variables (como peso o presión sanguínea) que si los mostraramos en un histograma, estos se aproximarían a una distribución normal.
+
+```{r}
+hist(data_tiroides$Edad) 
+```
+
+Al observar la distribución de la variable **edad**, podemos evaluar si sus valores se aproximan a una distribución normal o si presentan algún grado de asimetría. A partir de esta distribución, podemos comparar la **media y la mediana** para identificar si existe una diferencia entre ambas medidas y determinar cuál resulta más adecuada para describir la variable.
+
+```{r}
+mean(data_tiroides$Edad, na.rm = T)
+```
+
+```{r}
+median(data_tiroides$Edad, na.rm = T)
+```
+
+7.  **Resumen por otra variable**
+
+Conocer la frecuencia de pacientes según su **etapa** es informativo. No obstante, en el proceso de análisis también podemos preguntarnos cómo se distribuyen los pacientes entre las diferentes etapas de la enfermedad. En R, podemos calcular esto usando las funciones `group_by()` y `summarise()`.
+
+La función `group_by()` permite agrupar las observaciones de acuerdo con una o más variables, y este agrupamiento puede utilizarse posteriormente para obtener diferentes resultados para cada subgrupo.
+
+En este caso, agruparemos a los pacientes según la variable **etapa**, que presenta las categorías I, II, III, IVA e IVB. Luego, mediante `summarise()`, calcularemos el número de observaciones y el porcentaje correspondiente a cada etapa.
+
+```{r}
+data_tiroides |> group_by(Etapa) |> summarise(n_observ = n(), porcentaje = (n_observ / nrow(data_tiroides)*100))
+```
+
+Otro ejemplo. Aquí, *group_by()* agrupa a los pacientes según la etapa y con *summarize()* calcula el promedio de edad.
+
+```{r}
+data_tiroides |> group_by(Etapa) |> summarize(promedio = mean(Edad, na.rm = T))
+```
+
+Podemos hacer resúmenes incluso más complejos. Por ejemplo, podemos calcular la edad promedio según la **etapa** y el **riesgo** de los pacientes. Para esto, añadimos una variable adicional de interés a la función `group_by()`. De esta manera, podemos realizar un agrupamiento según la etapa y el riesgo para calcular el promedio de edad.
+
+```{r}
+data_tiroides |> group_by(Etapa, Riesgo) |> summarize(promedio = mean(Edad, na.rm = T))
+```
+
+También podemos calcular varios tipos de resúmenes a la vez para los datos agrupados. Además del promedio, podemos calcular la desviación estándar y el valor máximo de edad de cada grupo.
+
+```{r}
+data_tiroides |> group_by(Etapa, Riesgo) |> summarize(promedio_edad = mean(Edad, na.rm = TRUE), DE = sd(Edad, na.rm = TRUE), max_valor_Edad = max(Edad, na.rm = TRUE))
+```
+
+Al calcular los resúmenes estadísticos podemos realizar filtros para que los cálculos se efectúen para grupos específicos y se presenten en diferentes columnas. En nuestro caso, podemos comparar la edad máxima y la edad promedio de los pacientes con y sin recurrencia, según la etapa de la enfermedad.
+
+```{r}
+data_tiroides |> group_by(Etapa) |> summarize(max_edad_recurrecia = max(Edad[Recurrencia == "Si"], na.rm = TRUE), max_edad_no_recurrencia = max(Edad[Recurrencia == "No"], na.rm = TRUE), prom_edad_recurrencia = mean(Edad[Recurrencia == "Si"], na.rm = TRUE), prom_edad_no_recurrencia = mean(Edad[Recurrencia == "No"], na.rm = TRUE))
+```
+
+La función `filter()` de tidyverse es otra función para el manejo de datasets. Esta función permite filtrar las observaciones en base a una variable.
+
+En nuestro caso, podemos utilizar `filter()` para seleccionar únicamente a los pacientes que son (`fumador == "Si"`) . Luego, mediante `group_by()`, podemos agrupar a los pacientes según la variable `etapa` y, finalmente, con `summarise()` calcular los percentiles 25, 50 y 75 de la edad en cada etapa.
+
+```{r}
+data_tiroides |> filter(Fumador == "Sí") |> group_by(Etapa) |> summarize(p25 = quantile(Edad, probs = 0.25, na.rm=TRUE), p50 = quantile(Edad, probs = 0.50, na.rm=TRUE), p75 = quantile(Edad, probs = 0.75, na.rm=TRUE))
+```
+
+```{r}
+class(data_tiroides$Edad)
+```
+
+Para el resumen de datos, `group_by(Etapa)` agrupa a los pacientes según su etapa clínica. Luego, mediante `across()`, se aplican varias funciones de resumen a la variable numérica `Edad`: el promedio, la desviación estándar y el valor máximo.
+
+```{r}
+data_tiroides |> group_by(Etapa) |> summarise( across( .cols = Edad, .fns = list( "promedio" = mean, "DE" = sd, "máximo" = max ), na.rm = TRUE ) )
+```
+
+La función `where(is.numeric)` permite seleccionar automáticamente todas las variables numéricas del dataset. En `data_tiroides`, esta selección corresponde a la variable `Edad`. De esta manera, se pueden aplicar simultáneamente las funciones de promedio, desviación estándar y máximo a las variables numéricas, agrupando previamente a los pacientes según la `Etapa` clínica.
+
+```{r}
+data_tiroides |> group_by(Etapa) |> summarise( across( .cols = where(is.numeric), .fns = list( "promedio" = mean, "DE" = sd, "máximo" = max ), na.rm = TRUE ) )
+```
+
+8.  **Select()**
+
+    En el siguiente punto usaremos la función *select(),* una función más para el manejo de datasets. Especificamente, *select()* extrae variables (columnas) a una nueva tabla.
+
+9.  **La "Tabla 1" con el paquete de gtsummary**
+
+    En la tabla 1 es entonces donde tendremos que mostrar los resúmenes descriptivos que creamos pertinentes. La función tbl_summary() del paquete gtsummary facilita la construcción de esta tabla.
+
+    El código abajo muestra como podemos construir la tabla 1.
+
+    ```{r}
+    data_tiroides |> select( Edad, Genero, Fumador, Historia_Radioterapia, Funcion_Tiroidea, Adenopatias, Etapa, T, N, Riesgo )
+    ```
+
+La función *tbl_summary()* acepta argumentos para modificar o añadir información a la tabla descriptiva.
+
+```{r}
+data_tiroides |> select( Edad, Genero, Fumador, Historia_Radioterapia, Funcion_Tiroidea, Adenopatias, Etapa, T, N, Riesgo ) |> tbl_summary()
+```
+
+El argumento *by =* permite describir a los pacientes según estado de *Riesgo*.
+
+```{r}
+data_tiroides |> 
+  select(
+    Edad,
+    Genero,
+    Fumador,
+    Historia_Radioterapia,
+    Funcion_Tiroidea,
+    Adenopatias,
+    Etapa,
+    T, Riesgo
+  ) |> 
+  tbl_summary(by = Riesgo)
+```
+
+Pero las tablas deben ser autoexplicativas. Al construir la tabla debemos configurar el idioma acorde a las instrucciones del tutor o las instrucciones para el autor de la revista.
+
+Para configurar el idioma y el estilo de la tabla (esto es secundario, el modo por defecto es lo suficientemente bueno).
+
+```{r}
+theme_gtsummary_language(language = "es")
+theme_gtsummary_journal(journal = "jama")
+```
+
+Adicionalmente, es importante que cuando se construya la tabla 1 para un reporte, las variables deben estar correctamente codificadas y se deben corregir errores en los nombres. El código abajo muestra la las modificaciones necesarias para el dataset data_tiroides. Las funciones mostradas aquí las hemos usado en sesiones anteriores, excepto *ff_label()* del paquete finalfit la cual es una función que facilita añadir las etiquetas a las variables.
+
+```{r}
+data_tiroides_0 = data_tiroides |> mutate( Edad = ff_label(Edad, "Edad (años)"), Genero = ff_label(Genero, "Género"), Fumador = ff_label(Fumador, "Tabaquismo"), Historia_Radioterapia = ff_label( Historia_Radioterapia, "Antecedente de radioterapia" ), Funcion_Tiroidea = ff_label( Funcion_Tiroidea, "Función tiroidea" ), Adenopatias = ff_label(Adenopatias, "Adenopatías"), Etapa = ff_label(Etapa, "Estadio clínico"), T = ff_label(T, "Tamaño y extensión del tumor primario (T)"), N = ff_label(N, "Compromiso de ganglios linfáticos regionales (N)"), Riesgo = ff_label(Riesgo, "Riesgo") )
+```
+
+Ahora, generamos la tabla según estado de Riesgo.
+
+```{r}
+data_tiroides_0 |> select( Edad, Genero, Fumador, Historia_Radioterapia, Funcion_Tiroidea, Adenopatias, Etapa, T, N, Riesgo ) |> tbl_summary(by = Riesgo)
+```
+
+Podemos mejorar aún más la tabla al añadir el nombre Añadiendo nombre a la variable dependiente y una columna de totales.
+
+```{r}
+tabla_1 = data_tiroides_0 |> 
+select( Edad, Genero, Fumador, Historia_Radioterapia, Funcion_Tiroidea, Adenopatias, Etapa, T, N, Riesgo ) |> 
+
+  tbl_summary(by = Riesgo) |> 
+  modify_spanning_header( all_stat_cols() ~ "**Riesgo**" ) |> 
+  add_overall() 
+tabla_1
+```
+
+**9.1. Exportando la tabla**
+
+Para exportar la tabla que hemos generado, usaremos la función *as_flex_table() y save_as_docx* del paquete flextable. La primera función transforma el objeto (la tabla) a un formato exportable y la segunda la guarda en nuestro directorio.
+
+```{r}
+tabla_1_flex = as_flex_table(tabla_1) # Convertir a flex table
+save_as_docx( tabla_1_flex, path = "tabla_1_flex.docx" ) # Guardar tabla
+```
+
+Se podrá ver la tabla exporta en la crapeta del proyecto.

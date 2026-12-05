@@ -1,0 +1,211 @@
+---
+title: "Grupo_10_3_1"
+format: html
+editor: visual
+---
+
+# Cargar e instalar paquetes
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(car)
+```
+
+## Cargando los datos
+
+```{r}
+tiroides <- import(here("data_tiroides", "tiroides.csv"))
+```
+
+1.  Revisar estructura de la base
+
+    ```{r}
+    # Visualizar los primeros registros
+    head(tiroides)
+
+    # Revisar estructura de las variables
+    str(tiroides)
+
+    # Número de filas y columnas
+    dim(tiroides)
+
+    # Revisar datos faltantes
+    colSums(is.na(tiroides))
+
+    # Frecuencia de recurrencia
+    table(tiroides$Recurrencia)
+    ```
+
+2.  Preparar variables
+
+    Convertir las variables categóricas a factores y establecer las categorías de referencia.
+
+    ```{r}
+    tiroides_1 <- tiroides |>
+      mutate(
+        Recurrencia = relevel(as.factor(Recurrencia), ref = "No"),
+        Focalidad = relevel(as.factor(Focalidad), ref = "Unifocal"),
+        Genero = relevel(as.factor(Genero), ref = "Femenino"),
+        Edad = as.numeric(Edad)
+      )
+    ```
+
+# Aplicación de la regresión logística binaria
+
+El modelo permitirá estimar los Odds Ratio (OR), sus intervalos de confianza al 95 % y los valores p, con el propósito de determinar la dirección, magnitud y significancia estadística de las asociaciones.
+
+**1.1. Regresión logística para la variables focalidad**
+
+¿Existe asociación entre la focalidad del tumor y la recurrencia en pacinetes con cáncer de tiroides?
+
+```{r}
+# Modelo de regresión logística para focalidad
+
+regre_log_focalidad <- glm(
+  Recurrencia ~ Focalidad,
+  family = binomial,
+  data = tiroides_1
+)
+
+# Mostrar resultados
+summary(regre_log_focalidad)
+```
+
+Obtener Odds Ratio:
+
+```{r}
+# Calcular OR
+exp(coef(regre_log_focalidad)[-1])
+```
+
+Calcular intervalo de confianza
+
+```{r}
+# Calcular IC 95 % del OR
+exp(confint(regre_log_focalidad))[-1, , drop = FALSE]
+```
+
+```{r}
+summary(regre_log_focalidad)
+```
+
+Interpretación para el informe:
+
+Los pacientes con tumores multifocales presentan mayores odds de recurrencia en comparación con aquellos que presentan tumores unifocales (OR = 5,83; IC 95 %: 3,60–9,45; p \< 0,001). Esto indica que la multifocalidad se encuentra asociada significativamente con la recurrencia en esta población. En términos relativos, los pacientes con tumores multifocales presentan aproximadamente 5,83 veces las odds de recurrencia respecto a los pacientes con tumores unifocales.
+
+**1.2. Regresión logística para la variable edad**
+
+¿Existe asociación entre la edad y la reecurrencia en pacientes con cáncer de tiroides?
+
+```{r}
+# Modelo de regresión logística para edad
+
+regre_log_edad <- glm(
+  Recurrencia ~ Edad,
+  family = binomial,
+  data = tiroides_1
+)
+
+# Mostrar resultados
+summary(regre_log_edad)    
+```
+
+OR:
+
+```{r}
+# Calcular OR
+exp(coef(regre_log_edad)[-1])
+```
+
+Intervalo de confianza:
+
+```{r}
+# Calcular IC 95 %
+exp(confint(regre_log_edad)[-1, ])
+```
+
+Interpretación :
+
+La edad presenta una asociación positiva y estadísticamente significativa con la recurrencia del cáncer de tiroides (OR = 1,038; IC 95 %: 1,023–1,054; p \< 0,001). Significa que por cada año adicional de edad, las odds de recurrencia aumentan aproximadamente un 3,8 %. Por tanto, se observa una asociación entre el incremento de la edad y la recurrencia en los pacientes evaluados.
+
+**3.3. Regresión logística para la variable género**
+
+¿Existe asociación entre el género y la recurrencia en pacientes con cáncr de tiroides?
+
+```{r}
+# Modelo de regresión logística para género
+
+regre_log_genero <- glm(
+  Recurrencia ~ Genero,
+  family = binomial,
+  data = tiroides_1
+)
+
+# Mostrar resultados
+summary(regre_log_genero)
+```
+
+Obtener OR:
+
+```{r}
+exp(coef(regre_log_genero)[-1])
+```
+
+Intervalo de confianza
+
+```{r}
+exp(confint(regre_log_genero))[-1, , drop = FALSE]
+```
+
+Interpretación
+
+Se encontró una asociación estadísticamente significativa entre el género masculino y la recurrencia del cáncer de tiroides (OR = 5,40; IC 95 %: 3,14–9,39; p \< 0,001). Los pacientes de género masculino presentan aproximadamente 5,40 veces las odds de recurrencia en comparación con los pacientes de género femenino.
+
+# Presentación de los resultados en una tabla
+
+Establecer el idioma
+
+```{r}
+theme_gtsummary_language(language = "es")
+```
+
+La tabla:
+
+```{r}
+tabla_reg_logi <- tiroides_1 |>
+  tbl_uvregression(
+    include = c(Edad, Genero, Focalidad),
+    y = Recurrencia,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    add_estimate_to_reference_rows = FALSE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      Edad ~ "Edad (años)",
+      Genero ~ "Género",
+      Focalidad ~ "Focalidad tumoral"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(
+    estimate = "**OR no ajustado**",
+    p.value = "**Valor p**"
+  )
+
+# Mostrar tabla
+tabla_reg_logi
+```
+
+La aplicación de la regresión logística binaria permitió evaluar la asociación entre las características sociodemográficas y tumorales y la recurrencia del cáncer de tiroides en 383 pacientes.
+
+Los resultados mostraron asociaciones estadísticamente significativas para la edad, el género y la focalidad tumoral. La multifocalidad presentó un OR aproximado de 5,83, mientras que el género masculino presentó un OR aproximado de 5,40. Asimismo, por cada año adicional de edad, las odds de recurrencia aumentaron aproximadamente un 3,8 %.
+
+Estos hallazgos indican que las tres variables evaluadas se encuentran asociadas con la recurrencia en la población estudiada.
