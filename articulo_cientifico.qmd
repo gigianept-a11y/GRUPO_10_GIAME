@@ -1,0 +1,250 @@
+---
+title: "Factores predictivos de recurrencia y cálculo de tamaño de muestra en cáncer diferenciado de tiroides"
+author: "Pereyra Terrazas, Gianella Maribi"
+format: html
+editor: visual
+---
+
+## 
+
+# Factores predictivos de recurrencia en pacientes con carcinoma tiroideo diferenciado
+
+# 1. Antecedente científico
+
+Para fundamentar la estimación muestral y contextualizar los **factores predictivos de recurrencia** en pacientes con cáncer diferenciado de tiroides, se analizó el siguiente artículo científico indexado en PubMed:
+
+- **Título original:** *Predictive Factors of Recurrence in Patients with Differentiated Thyroid Carcinoma: A Retrospective Analysis on 579 Patients*
+- **Título en español:** Factores predictivos de recurrencia en pacientes con carcinoma diferenciado de tiroides: un análisis retrospectivo en 579 pacientes
+- **Autores:** Fabio Medas, Gian Luigi Canu, Francesco Boi, Maria Letizia Lai, Enrico Erdas y Pietro Giorgio Calò
+- **Revista y año:** *Cancers*, 2019, Vol. 11, N.° 9, artículo 1230
+- **Población analizada:** **579 pacientes** intervenidos quirúrgicamente por carcinoma diferenciado de tiroides
+- **Hallazgo principal (prevalencia de recurrencia):** Se registró enfermedad recurrente (bioquímica o estructural) en **36 pacientes**, lo que representa una proporción esperada de **6.2%** ($P_y = 0.062$)
+- **Factores predictivos identificados en el estudio:** En el análisis de riesgo, el **sexo masculino**, la **multicentricidad/multifocalidad tumoral** y la presencia de **metástasis ganglionares** se asociaron de forma significativa con una mayor probabilidad de recurrencia
+- **Enlace del artículo (PubMed):** <https://pubmed.ncbi.nlm.nih.gov/31443531/>
+- **Referencia (APA 7):** Medas, F., Canu, G. L., Boi, F., Lai, M. L., Erdas, E., & Calò, P. G. (2019). Predictive factors of recurrence in patients with differentiated thyroid carcinoma: A retrospective analysis on 579 patients. *Cancers*, *11*(9), 1230. https://doi.org/10.3390/cancers11091230
+
+# 2. Carga de paquetes y base de datos
+
+```{r}
+
+library(tidyverse) 
+library(here)
+library(rio) 
+library(epiR) 
+library(knitr) 
+library(gtsummary)  
+```
+
+```{r}
+data_tiroides <- import(here("data", "tiroides.csv"))
+```
+
+# 3. Cálculo de tamaño de muestra (`epiR`)
+
+Tomando como referencia la prevalencia esperada de recurrencia reportada por Medas et al. (2019) ($P_y = 0.062$), se estimó el tamaño muestral mínimo para un estudio de prevalencia con un error absoluto del 5% ($\epsilon = 0.05$) y un nivel de confianza del 95%.
+
+```{r}
+# Parámetros del cálculo muestral
+Py <- 0.062        # Prevalencia esperada de recurrencia (36 / 579 = 6.2%)
+epsilon <- 0.05    # Precisión o error absoluto (5%)
+confianza <- 0.95  # Nivel de confianza (95%)
+
+resultado_muestra <- epi.sssimpleestb(
+  N = NA,
+  Py = Py,
+  epsilon = epsilon,
+  error = "absolute",
+  se = 1,
+  sp = 1,
+  nfractional = FALSE,
+  conf.level = confianza
+)
+
+n_minimo <- as.numeric(unlist(resultado_muestra))[1]
+n_disponible <- nrow(data_tiroides)
+```
+
+## Tabla 1. Resumen del cálculo muestral y suficiencia de la cohorte
+
+```{r}
+tabla_muestra <- data.frame(
+  Parametro = c(
+    "Artículo antecedente",
+    "Total de pacientes del estudio antecedente",
+    "Pacientes con recurrencia en el antecedente",
+    "Prevalencia esperada (Py)",
+    "Error absoluto o precisión (epsilon)",
+    "Nivel de confianza",
+    "Tamaño de muestra mínimo requerido",
+    "Pacientes disponibles en tiroides.csv"
+  ),
+  Valor = c(
+    "Medas et al. (2019) – Revista Cancers",
+    "579 pacientes",
+    "36 pacientes",
+    "6.2% (0.062)",
+    "5% (0.05)",
+    "95%",
+    paste(n_minimo, "pacientes"),
+    paste(n_disponible, "pacientes (supera el mínimo requerido)")
+  )
+)
+
+kable(
+  tabla_muestra,
+  col.names = c("Parámetro metodológico", "Resultado"),
+  caption = "Tabla 1. Estimación del tamaño de muestra basada en Medas et al. (2019)"
+)
+```
+
+## Gráfico comparativo de suficiencia muestral
+
+```{r}
+df_muestra <- data.frame(
+  Grupo = c("Muestra mínima\nrequerida (epiR)", "Muestra disponible\n(tiroides.csv)"),
+  Pacientes = c(n_minimo, n_disponible)
+)
+
+ggplot(df_muestra, aes(x = Grupo, y = Pacientes, fill = Grupo)) +
+  geom_col(width = 0.5, show.legend = FALSE) +
+  geom_text(
+    aes(label = paste(Pacientes, "pacientes")),
+    vjust = -0.5,
+    fontface = "bold",
+    size = 4
+  ) +
+  scale_fill_manual(values = c("#4C78A8", "#2E8B57")) +
+  ylim(0, max(n_disponible * 1.15, 430)) +
+  labs(
+    title = "Evaluación de suficiencia muestral en cáncer de tiroides",
+    subtitle = "Basado en Medas et al. (2019): Py = 6.2%, precisión = 5%, IC 95%",
+    x = NULL,
+    y = "Número de pacientes"
+  ) +
+  theme_minimal(base_size = 12)
+
+```
+
+------------------------------------------------------------------------
+
+# 4. Factores predictivos de recurrencia en la base `tiroides.csv`
+
+las características clínicas y los principales factores predictivos asociados a la recurrencia en los **383 pacientes** de nuestra base de datos.
+
+```{r}
+# Preparación de variables y categorías de referencia
+tiroides_modelo <- data_tiroides |>
+  mutate(
+    Recurrencia = factor(trimws(as.character(Recurrencia)), levels = c("No", "Sí")),
+    Genero = relevel(factor(trimws(as.character(Genero))), ref = "Femenino"),
+    Focalidad = relevel(factor(trimws(as.character(Focalidad))), ref = "Unifocal"),
+    Edad = as.numeric(Edad)
+  )
+
+theme_gtsummary_language(language = "es")
+```
+
+## Tabla 2. Características clínicas según recurrencia
+
+```{r}
+tabla_caracteristicas <- tiroides_modelo |>
+  select(Edad, Genero, Focalidad, Adenopatias, T, N, Etapa, Riesgo, Recurrencia) |>
+  tbl_summary(
+    by = Recurrencia,
+    label = list(
+      Edad ~ "Edad (años)",
+      Genero ~ "Género",
+      Focalidad ~ "Focalidad tumoral",
+      Adenopatias ~ "Adenopatías",
+      T ~ "Tamaño tumoral (T)",
+      N ~ "Compromiso ganglionar (N)",
+      Etapa ~ "Estadio clínico",
+      Riesgo ~ "Nivel de riesgo"
+    )
+  ) |>
+  add_overall(col_label = "**Total**<br>N = {N}") |>
+  add_p(pvalue_fun = ~ style_pvalue(.x, digits = 3)) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_spanning_header(c("stat_1", "stat_2") ~ "**Recurrencia**") |>
+  modify_caption("**Tabla 2. Comparación de características clínicas según presencia de recurrencia**")
+
+tabla_caracteristicas
+```
+
+```{r}
+library(flextable)
+# Exportar solo Tabla 2 a Word
+tabla_caracteristicas |>
+  as_flex_table() |>
+  save_as_docx(path = "tabla_caracteristicas.docx")
+```
+
+## Tabla 3. Factores predictivos de recurrencia (Regresión logística)
+
+```{r}
+# Modelo crudo (univariado)
+tabla_cruda <- tiroides_modelo |>
+  tbl_uvregression(
+    include = c(Edad, Genero, Focalidad),
+    y = Recurrencia,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    hide_n = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    label = list(
+      Edad ~ "Edad (años)",
+      Genero ~ "Género",
+      Focalidad ~ "Focalidad tumoral"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR crudo**", p.value = "**Valor p**")
+
+# Modelo ajustado (multivariado)
+modelo_multi <- glm(
+  Recurrencia ~ Edad + Genero + Focalidad,
+  data = tiroides_modelo,
+  family = binomial
+)
+
+tabla_ajustada <- tbl_regression(
+  modelo_multi,
+  exponentiate = TRUE,
+  pvalue_fun = ~ style_pvalue(.x, digits = 3),
+  label = list(
+    Edad ~ "Edad (años)",
+    Genero ~ "Género",
+    Focalidad ~ "Focalidad tumoral"
+  )
+) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR ajustado**", p.value = "**Valor p**")
+
+# Tabla final combinada
+tabla_predictivos <- tbl_merge(
+  tbls = list(tabla_cruda, tabla_ajustada),
+  tab_spanner = c("**Modelo crudo**", "**Modelo ajustado**")
+) |>
+  modify_caption("**Tabla 3. Factores predictivos de recurrencia en cáncer de tiroides (OR crudo y ajustado)**")
+
+tabla_predictivos
+```
+
+```{r}
+library(flextable)
+
+tabla_predictivos |>
+  as_flex_table() |>
+  autofit() |>
+  save_as_docx(path = "tabla_predictivos.docx")
+```
+
+# 5. Interpretación y conclusión
+
+- **Suficiencia muestral:** Con base en la prevalencia de recurrencia del 6.2% reportada por Medas et al. (2019) en 579 pacientes, se requiere una muestra mínima de **90 pacientes** para lograr una precisión absoluta del 5% con un nivel de confianza del 95%. La base `tiroides.csv` cuenta con **383 pacientes**, superando ampliamente el requerimiento mínimo.
+- **Factores predictivos:** En concordancia con los hallazgos de Medas et al. (2019), el análisis en la cohorte `tiroides.csv` confirma que la **edad**, el **género masculino** y la **focalidad tumoral multifocal** se asocian significativamente con un mayor riesgo de recurrencia de cáncer diferenciado de tiroides ($p < 0.05$).
+- 
